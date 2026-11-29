@@ -89,6 +89,10 @@ jobs:
     runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","X64"]') || 'ubuntu-latest' }}
     needs: lint-and-test
     if: always() && (needs.lint-and-test.result == 'success' || needs.lint-and-test.result == 'skipped')
+    # The RevenueCat keys are secrets of the sandbox/production GitHub environments, not of the
+    # repository: without the environment the APK ships no key and every paywall reads "plans
+    # unavailable". `development` has no environment, so it builds without one (no store keys).
+    environment: ${{ inputs.environment != 'development' && inputs.environment || '' }}
     permissions:
       contents: read
     steps:
@@ -180,6 +184,8 @@ jobs:
                 "EXPO_PUBLIC_APP_SCHEME=${{ inputs.sandbox-app-scheme }}" \
                 "EXPO_PUBLIC_WEB_URL=${{ inputs.sandbox-web-url }}" \
                 "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
+                "EXPO_PUBLIC_REVENUECAT_IOS_API_KEY=${{ secrets.REVENUECAT_IOS_API_KEY }}" \
+                "EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY=${{ secrets.REVENUECAT_ANDROID_API_KEY }}" \
                 > .env.sandbox
               echo "ENV_FILE=.env.sandbox" >> "$GITHUB_ENV"
               ;;
@@ -190,6 +196,8 @@ jobs:
                 "EXPO_PUBLIC_APP_SCHEME=${{ inputs.production-app-scheme }}" \
                 "EXPO_PUBLIC_WEB_URL=${{ inputs.production-web-url }}" \
                 "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
+                "EXPO_PUBLIC_REVENUECAT_IOS_API_KEY=${{ secrets.REVENUECAT_IOS_API_KEY }}" \
+                "EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY=${{ secrets.REVENUECAT_ANDROID_API_KEY }}" \
                 > .env.production
               echo "ENV_FILE=.env.production" >> "$GITHUB_ENV"
               ;;
