@@ -87,6 +87,15 @@ on:
         required: false
         type: string
         default: ''
+      keep-previous-images:
+        description: >-
+          How many earlier releases of this product's images (per service, same environment)
+          to keep on the host after a deploy, so a rollback to them needs no pull. Only this
+          product's GHCR images are pruned (other products share the Pi and the old EC2), plus
+          dangling layers; images used by any container are never removed.
+        required: false
+        type: number
+        default: 1
 
 concurrency:
   group: deploy-${{ inputs.image-name }}-${{ inputs.environment }}
@@ -348,6 +357,7 @@ jobs:
           DEPLOY_SHA: ${{ needs.prepare.outputs.deploy_sha }}
           EDGE_SERVICES: ${{ inputs.edge-services }}
           ROLLOUT_SETTLE_SECONDS: ${{ inputs.rollout-settle-seconds }}
+          KEEP_PREVIOUS_IMAGES: ${{ inputs.keep-previous-images }}
         run: |
           set -euo pipefail
           umask 077
@@ -375,11 +385,20 @@ jobs:
           export DEPLOY_SHA="$DEPLOY_SHA"
           export EDGE_SERVICES="$EDGE_SERVICES"
           export ROLLOUT_SETTLE_SECONDS="$ROLLOUT_SETTLE_SECONDS"
+          export KEEP_PREVIOUS_IMAGES="$KEEP_PREVIOUS_IMAGES"
           ENVBLOCK
             # Second block: quoted heredoc, sent verbatim — every $VAR here is meant to
             # be evaluated on the remote host, not by this local shell.
+            #
+            # The remote `bash -s` reads this script from the same stdin its children
+            # inherit, so a child that reads stdin (e.g. `docker compose run`) swallows the
+            # rest of the script and bash exits 0 at EOF: every zero-downtime deploy silently
+            # stopped after the rollout loop (no Datadog check, no image cleanup, no "Deploy
+            # Complete"). The whole body is one `{ ... }` group, so bash parses all of it
+            # before running anything and nothing is left on stdin for a child to eat.
             cat <<'SCRIPTBODY'
           set -euo pipefail
+          {
 
           PROJECT_DIR="$HOME/$PROJECT_DIR_NAME"
           cd "$PROJECT_DIR"
@@ -518,7 +537,7 @@ jobs:
             # working; a failure aborts the deploy with the old release untouched.
             if [[ "$DEPLOY_API" == "true" ]]; then
               echo "--- Running database migrations ---"
-              $DC --profile migrate run --rm --no-deps migrate
+              $DC --profile migrate run --rm --no-deps -T migrate </dev/null
             fi
 
             for svc in $SERVICES; do
@@ -558,12 +577,35 @@ jobs:
             fi
           fi
 
-          # ── Cleanup dangling images ──
-          echo "--- Cleaning up ---"
-          docker image prune -af
+          # ── Cleanup old images of this product ──
+          # Keeps, per service, every image a container uses plus the KEEP_PREVIOUS_IMAGES
+          # newest other `<env>-*` tags (fast local rollback). Scoped to this product's GHCR
+          # repos: `docker image prune -a` would also wipe other products' unused images on
+          # shared hosts. Best-effort: a failed removal never fails a deploy that already
+          # rolled out.
+          prune_old_images() {
+            local in_use repo ref n
+            in_use="$(docker ps -a --format '{{.Image}}' | sort -u)"
+            for repo in $(docker images --format '{{.Repository}}' | grep -F "$GHCR_IMAGE_PREFIX/" | sort -u || true); do
+              n=0
+              while IFS=$'\t' read -r _ ref; do
+                [[ -z "$ref" ]] && continue
+                grep -qxF "$ref" <<<"$in_use" && continue
+                n=$((n + 1))
+                (( n <= KEEP_PREVIOUS_IMAGES )) && { echo "keep    $ref"; continue; }
+                if docker rmi "$ref" >/dev/null; then echo "removed $ref"; else echo "WARN: could not remove $ref"; fi
+              done < <(docker images "$repo" --format '{{.CreatedAt}}'$'\t''{{.Repository}}:{{.Tag}}' | grep -F ":${DEPLOY_ENV}-" | grep -vF ":${DEPLOY_ENV}-latest" | sort -r || true)
+            done
+            docker image prune -f >/dev/null
+          }
+          echo "--- Cleaning up old ${PROJECT_DIR_NAME} images (keeping ${KEEP_PREVIOUS_IMAGES} previous) ---"
+          prune_old_images || echo "WARN: image cleanup failed"
+          df -h / | tail -1
 
           echo ""
           echo "=== Deploy Complete ==="
+          exit 0
+          }
           SCRIPTBODY
           } | ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -i ~/.ssh/deploy_key "$SSH_USER@$SSH_HOST" bash -s
 
