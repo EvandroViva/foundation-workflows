@@ -52,11 +52,7 @@ on:
         type: string
         default: cloud
       android-architectures:
-        description: >-
-          Comma-separated ABIs to compile (Gradle reactNativeArchitectures), e.g.
-          "arm64-v8a" or "arm64-v8a,x86_64". Every extra ABI multiplies the React Native
-          C++ build (time and RAM), so the QA APK defaults to arm64 only — what real
-          phones run. Pass "armeabi-v7a,arm64-v8a,x86,x86_64" to build all of them.
+        description: 'Comma-separated ABIs to compile (Gradle reactNativeArchitectures). Default arm64-v8a only, which is what real phones run; every extra ABI multiplies the React Native C++ build. Use armeabi-v7a,arm64-v8a,x86,x86_64 for all of them.'
         required: false
         type: string
         default: arm64-v8a
