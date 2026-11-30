@@ -51,6 +51,15 @@ on:
         required: false
         type: string
         default: cloud
+      android-architectures:
+        description: >-
+          Comma-separated ABIs to compile (Gradle reactNativeArchitectures), e.g.
+          "arm64-v8a" or "arm64-v8a,x86_64". Every extra ABI multiplies the React Native
+          C++ build (time and RAM), so the QA APK defaults to arm64 only — what real
+          phones run. Pass "armeabi-v7a,arm64-v8a,x86,x86_64" to build all of them.
+        required: false
+        type: string
+        default: arm64-v8a
 
 concurrency:
   group: mobile-qa-apk-${{ inputs.app-name }}-${{ inputs.environment }}-${{ github.ref_name }}
@@ -247,13 +256,14 @@ jobs:
           # Hosted runners only: cap Gradle's parallel tasks (each native one runs its own
           # ninja/clang pool) so the C++ build fits in RAM.
           GRADLE_EXTRA_ARGS: ${{ inputs.runner != 'self-hosted' && '--max-workers=2' || '' }}
+          ANDROID_ARCHITECTURES: ${{ inputs.android-architectures }}
         run: |
           # Stream RAM/swap/disk into this step's log every 60s: the log survives even if
           # the VM is killed mid-build, so an OOM/disk-full death is visible afterwards.
           (while sleep 60; do
             echo "[resources] $(free -m | awk '/Mem:/{printf "mem %s/%s MB", $3, $2} /Swap:/{printf " | swap %s MB", $3}') | disk free $(df -h / | awk 'NR==2{print $4}')"
           done) &
-          npx dotenv-cli -e ${{ env.ENV_FILE }} -- bash -c 'cd android && ./gradlew assembleRelease $GRADLE_EXTRA_ARGS'
+          npx dotenv-cli -e ${{ env.ENV_FILE }} -- bash -c 'cd android && ./gradlew assembleRelease -PreactNativeArchitectures="$ANDROID_ARCHITECTURES" $GRADLE_EXTRA_ARGS'
 
       - name: Rename APK
         run: |
