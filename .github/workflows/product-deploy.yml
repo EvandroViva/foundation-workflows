@@ -49,6 +49,16 @@ on:
         required: false
         type: string
         default: cloud
+      build-arch:
+        description: >-
+          CPU architecture of the Docker images built on GitHub-hosted runners (runner == cloud):
+          arm64 (ubuntu-24.04-arm, the default, matches the ARM64 production hosts) or x64
+          (ubuntu-latest, for x86_64 deploy targets such as the kali sandbox host). Must match
+          the architecture of the host the environment's EC2_HOST points at. Ignored when
+          runner == self-hosted, which always builds natively on the ARM64 runners.
+        required: false
+        type: string
+        default: arm64
       zero-downtime:
         description: >-
           Opt-in zero-downtime rollout. Requires the product's compose files to (1) not pin
@@ -181,7 +191,7 @@ jobs:
   # ── Build & Push Docker Images ────────────────────────────
   build-and-push:
     name: Build ${{ matrix.service }}
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || (inputs.build-arch == 'x64' && 'ubuntu-latest' || 'ubuntu-24.04-arm') }}
     needs: [lint-and-test, prepare]
     # A skipped needs-job would skip this one too unless the condition uses a status check.
     if: >-
