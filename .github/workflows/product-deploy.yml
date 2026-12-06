@@ -49,6 +49,17 @@ on:
         required: false
         type: string
         default: cloud
+      build-arch:
+        description: >-
+          CPU architecture of the host the images run on: arm64 (default, the Raspberry Pi
+          runners / ARM64 production hosts) or x64 (the x86_64 kali host). It picks the
+          runner pool for every job: with runner == self-hosted the self-hosted/Linux/ARM64
+          or self-hosted/Linux/X64 runners; with runner == cloud the Docker build runs on
+          ubuntu-24.04-arm or ubuntu-latest. Must match the architecture of the host the
+          environment's EC2_HOST points at.
+        required: false
+        type: string
+        default: arm64
       zero-downtime:
         description: >-
           Opt-in zero-downtime rollout. Requires the product's compose files to (1) not pin
@@ -107,7 +118,7 @@ jobs:
     name: Lint & Test
     # A rollback redeploys images that already passed this when they were built.
     if: inputs.rollback-to-sha == '' && !inputs.skip-lint-test
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -130,7 +141,7 @@ jobs:
   # ── Prepare Build Matrix ──────────────────────────────────
   prepare:
     name: Prepare
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     outputs:
       services: ${{ steps.matrix.outputs.services }}
       image_tag: ${{ steps.meta.outputs.image_tag }}
@@ -181,7 +192,7 @@ jobs:
   # ── Build & Push Docker Images ────────────────────────────
   build-and-push:
     name: Build ${{ matrix.service }}
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || (inputs.build-arch == 'x64' && 'ubuntu-latest' || 'ubuntu-24.04-arm') }}
     needs: [lint-and-test, prepare]
     # A skipped needs-job would skip this one too unless the condition uses a status check.
     if: >-
@@ -280,7 +291,7 @@ jobs:
   # ── Deploy to EC2 ─────────────────────────────────────────
   deploy:
     name: Deploy to EC2
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     needs: [prepare, build-and-push]
     # Normally runs after a successful build; a rollback skips the build on purpose.
     if: >-
@@ -612,7 +623,7 @@ jobs:
   # ── Summary ───────────────────────────────────────────────
   summary:
     name: Summary
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     needs: [prepare, build-and-push, deploy]
     if: always()
     steps:
