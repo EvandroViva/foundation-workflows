@@ -12,6 +12,15 @@ on:
         required: false
         type: string
         default: cloud
+      runner-arch:
+        description: >-
+          Which self-hosted runner pool to use when runner == self-hosted: arm64 (default, the
+          Raspberry Pi runners, label ARM64), x64 (the kali runners, label X64) or any (every
+          self-hosted Linux runner of the repository, whichever is idle first). Ignored when
+          runner == cloud. The CI jobs are architecture-agnostic, so `any` is safe.
+        required: false
+        type: string
+        default: arm64
 
 permissions:
   contents: read
@@ -21,7 +30,7 @@ jobs:
   # ── Detect Changes ────────────────────────────────────────
   changes:
     name: Detect Changes
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     outputs:
       api: ${{ steps.filter.outputs.api }}
       workers: ${{ steps.filter.outputs.workers }}
@@ -47,7 +56,7 @@ jobs:
   # ── Format Check ──────────────────────────────────────────
   format:
     name: Format
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,7 +70,7 @@ jobs:
   # ── Lint ──────────────────────────────────────────────────
   lint:
     name: Lint
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -83,7 +92,7 @@ jobs:
     name: Test API
     needs: [changes]
     if: ${{ needs.changes.outputs.api == 'true' }}
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -105,7 +114,7 @@ jobs:
     name: Test Workers
     needs: [changes]
     if: ${{ needs.changes.outputs.workers == 'true' }}
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -124,7 +133,7 @@ jobs:
     name: Test Mobile
     needs: [changes]
     if: ${{ needs.changes.outputs.mobile == 'true' }}
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -141,7 +150,7 @@ jobs:
   # ── Build ─────────────────────────────────────────────────
   build:
     name: Build
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.runner-arch == 'x64' && '["self-hosted","Linux","X64"]' || inputs.runner-arch == 'any' && '["self-hosted","Linux"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
     needs: [format, lint, test-api, test-workers, test-mobile]
     if: >-
       always() &&
