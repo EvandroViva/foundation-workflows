@@ -15,10 +15,14 @@ runs:
   steps:
     - uses: pnpm/action-setup@v4
 
+    # The remote Actions cache only pays off on GitHub-hosted runners, which sit next to the
+    # cache storage. Self-hosted runners keep a local pnpm store instead (a shared host
+    # mount, see docker-runner's runner-shared.env); restoring a ~650 MB remote cache over the
+    # internet there ran at ~1 MB/s and was slower than a plain `pnpm install`.
     - uses: actions/setup-node@v4
       with:
         node-version-file: '.nvmrc'
-        cache: 'pnpm'
+        cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
 
     - if: ${{ inputs.install == 'true' }}
       name: Install dependencies
