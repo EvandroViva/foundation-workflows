@@ -45,18 +45,22 @@ on:
         type: boolean
         default: false
       runner:
-        description: 'Where jobs run: cloud (GitHub-hosted: ubuntu-latest, or ubuntu-24.04-arm for the Docker build) or self-hosted (self-hosted/Linux/ARM64, the Raspberry Pi runners)'
+        description: >-
+          Where jobs run: cloud (GitHub-hosted: ubuntu-latest, and ubuntu-24.04-arm or ubuntu-latest
+          for the Docker build) or self-hosted (the x86_64 kali runners, self-hosted/Linux/X64, for
+          every job that is not architecture-bound). With self-hosted and build-arch == arm64 only
+          the Docker build still runs on GitHub-hosted ubuntu-24.04-arm, since there are no ARM64
+          self-hosted runners and emulating arm64 on x86_64 is far too slow.
         required: false
         type: string
         default: cloud
       build-arch:
         description: >-
-          CPU architecture of the host the images run on: arm64 (default, the Raspberry Pi
-          runners / ARM64 production hosts) or x64 (the x86_64 kali host). It picks the
-          runner pool for every job: with runner == self-hosted the self-hosted/Linux/ARM64
-          or self-hosted/Linux/X64 runners; with runner == cloud the Docker build runs on
-          ubuntu-24.04-arm or ubuntu-latest. Must match the architecture of the host the
-          environment's EC2_HOST points at.
+          CPU architecture of the host the images run on: arm64 (default, the ARM64 production
+          hosts) or x64 (the x86_64 kali host). It picks only where the Docker build runs: with
+          x64 and runner == self-hosted the self-hosted/Linux/X64 runners, otherwise GitHub-hosted
+          (ubuntu-24.04-arm for arm64, ubuntu-latest for x64). Every other job follows `runner`
+          alone. Must match the architecture of the host the environment's EC2_HOST points at.
         required: false
         type: string
         default: arm64
@@ -118,7 +122,7 @@ jobs:
     name: Lint & Test
     # A rollback redeploys images that already passed this when they were built.
     if: inputs.rollback-to-sha == '' && !inputs.skip-lint-test
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","X64"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -141,7 +145,7 @@ jobs:
   # ── Prepare Build Matrix ──────────────────────────────────
   prepare:
     name: Prepare
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","X64"]') || 'ubuntu-latest' }}
     outputs:
       services: ${{ steps.matrix.outputs.services }}
       image_tag: ${{ steps.meta.outputs.image_tag }}
@@ -192,7 +196,7 @@ jobs:
   # ── Build & Push Docker Images ────────────────────────────
   build-and-push:
     name: Build ${{ matrix.service }}
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || (inputs.build-arch == 'x64' && 'ubuntu-latest' || 'ubuntu-24.04-arm') }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && inputs.build-arch == 'x64' && fromJson('["self-hosted","Linux","X64"]') || (inputs.build-arch == 'x64' && 'ubuntu-latest' || 'ubuntu-24.04-arm') }}
     needs: [lint-and-test, prepare]
     # A skipped needs-job would skip this one too unless the condition uses a status check.
     if: >-
@@ -219,7 +223,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
         with:
-          driver: ${{ inputs.runner == 'self-hosted' && 'docker' || 'docker-container' }}
+          driver: ${{ (inputs.runner == 'self-hosted' && inputs.build-arch == 'x64') && 'docker' || 'docker-container' }}
 
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -265,15 +269,15 @@ jobs:
             admin_env=/tmp/admin.env
           # Cloud runners only: GitHub Actions cache. Self-hosted builds rely on the host
           # daemon's persistent build cache instead (see "Set up Docker Buildx").
-          cache-from: ${{ inputs.runner != 'self-hosted' && format('type=gha,scope={0}-{1}', matrix.service, inputs.environment) || '' }}
-          cache-to: ${{ inputs.runner != 'self-hosted' && format('type=gha,mode=max,scope={0}-{1}', matrix.service, inputs.environment) || '' }}
+          cache-from: ${{ !(inputs.runner == 'self-hosted' && inputs.build-arch == 'x64') && format('type=gha,scope={0}-{1}', matrix.service, inputs.environment) || '' }}
+          cache-to: ${{ !(inputs.runner == 'self-hosted' && inputs.build-arch == 'x64') && format('type=gha,mode=max,scope={0}-{1}', matrix.service, inputs.environment) || '' }}
 
       # The host daemon's build cache is shared by every product's builds on the Pi; cap it
       # here (BuildKit evicts least-recently-used records first, never ones in use by a
       # running build). Also drop production images from the host: only sandbox runs there,
       # production pulls on its own host. Runs even when the build failed.
       - name: Trim host build cache
-        if: always() && inputs.runner == 'self-hosted'
+        if: always() && (inputs.runner == 'self-hosted' && inputs.build-arch == 'x64')
         # Housekeeping only: never fail the build (a failed matrix job cancels its siblings).
         continue-on-error: true
         env:
@@ -291,7 +295,7 @@ jobs:
   # ── Deploy to EC2 ─────────────────────────────────────────
   deploy:
     name: Deploy to EC2
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","X64"]') || 'ubuntu-latest' }}
     needs: [prepare, build-and-push]
     # Normally runs after a successful build; a rollback skips the build on purpose.
     if: >-
@@ -323,9 +327,10 @@ jobs:
       # can't reach a Tailscale-only address directly, so join the tailnet first here.
       # Production uses a separate OAuth client/tag (tag:server) from sandbox's tag:ci,
       # each scoped to its own environment's TS_OAUTH_CLIENT_ID/TS_OAUTH_SECRET secrets.
-      # Skipped when runner == self-hosted: those runners already run as containers on
-      # the Pi itself (no tunnel needed to reach it), and they only have docker.sock
-      # mounted — no /dev/net/tun, so tailscaled couldn't even bring up an interface there.
+      # Skipped when runner == self-hosted: those runners are containers on the kali host,
+      # which is itself a tailnet member, so its routing already reaches the Tailscale IPs
+      # (sandbox on kali itself, production VPSs over tailscale0). They only have docker.sock
+      # mounted — no /dev/net/tun, so tailscaled couldn't bring up an interface there anyway.
       - name: Connect to Tailscale
         if: (inputs.environment == 'sandbox' || inputs.environment == 'production') && inputs.runner != 'self-hosted'
         uses: tailscale/github-action@v3
@@ -623,7 +628,7 @@ jobs:
   # ── Summary ───────────────────────────────────────────────
   summary:
     name: Summary
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson(inputs.build-arch == 'x64' && '["self-hosted","Linux","X64"]' || '["self-hosted","Linux","ARM64"]') || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJson('["self-hosted","Linux","X64"]') || 'ubuntu-latest' }}
     needs: [prepare, build-and-push, deploy]
     if: always()
     steps:
