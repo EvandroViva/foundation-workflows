@@ -144,7 +144,8 @@ jobs:
       - name: Test
         run: |
           if [ -d apps/mobile ]; then
-            pnpm exec turbo run test --filter='!./apps/mobile'
+            # Through the package script: under `pnpm exec`, turbo cannot spawn its tasks.
+            pnpm run test --filter='!./apps/mobile'
           else
             pnpm test
           fi
