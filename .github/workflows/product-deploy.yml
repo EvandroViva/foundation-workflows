@@ -139,8 +139,15 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # This workflow never ships the mobile app (PR CI and the mobile workflows cover it),
+      # and its suite dominated this job. Turbo rejects a filter on a missing directory.
       - name: Test
-        run: pnpm test
+        run: |
+          if [ -d apps/mobile ]; then
+            pnpm exec turbo run test --filter='!./apps/mobile'
+          else
+            pnpm test
+          fi
 
   # ── Prepare Build Matrix ──────────────────────────────────
   prepare:
