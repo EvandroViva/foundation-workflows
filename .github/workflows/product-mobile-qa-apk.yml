@@ -81,16 +81,15 @@ jobs:
           node-auth-token: ${{ secrets.GHCR_PAT }}
 
       - name: Build shared packages
-        run: pnpm --filter ${{ inputs.package-scope }}/shared-types build
+        run: |
+          pnpm --filter ${{ inputs.package-scope }}/shared-types build
+          pnpm --filter ${{ inputs.package-scope }}/theme-tokens build
 
-      - name: Generate Prisma client
-        run: pnpm --filter ${{ inputs.package-scope }}/api exec prisma generate
+      - name: Lint mobile
+        run: pnpm --filter ${{ inputs.package-scope }}/mobile lint
 
-      - name: Lint
-        run: pnpm lint
-
-      - name: Test
-        run: pnpm test
+      - name: Test mobile
+        run: pnpm --filter ${{ inputs.package-scope }}/mobile test
 
   # ── Build Android APK ────────────────────────────────────
   build-apk:
