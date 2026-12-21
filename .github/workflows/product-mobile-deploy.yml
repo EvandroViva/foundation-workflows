@@ -65,6 +65,20 @@ on:
         required: false
         type: string
         default: cloud
+      session-recovery-enabled:
+        description: >-
+          Builds the app with EXPO_PUBLIC_SESSION_RECOVERY_ENABLED=true (per-device sessions and
+          refresh recovery on the client). Off by default so other products are unaffected.
+        required: false
+        type: boolean
+        default: false
+      passkeys-enabled:
+        description: >-
+          Builds the app with EXPO_PUBLIC_PASSKEYS_ENABLED=true (passkey sign-in and enrollment UI).
+          Needs session-recovery-enabled. Off by default so other products are unaffected.
+        required: false
+        type: boolean
+        default: false
       skip-lint-test:
         description: >-
           Skip Lint & Test (~7 min) for a commit whose CI already passed. Honored for the
@@ -155,6 +169,8 @@ jobs:
               "APP_ENV=sandbox" \
               "EXPO_PUBLIC_API_URL=${{ inputs.sandbox-api-url }}" \
               "EXPO_PUBLIC_APP_SCHEME=${{ inputs.sandbox-app-scheme }}" \
+              "EXPO_PUBLIC_SESSION_RECOVERY_ENABLED=${{ inputs.session-recovery-enabled }}" \
+              "EXPO_PUBLIC_PASSKEYS_ENABLED=${{ inputs.passkeys-enabled }}" \
               "EXPO_PUBLIC_WEB_URL=${{ inputs.sandbox-web-url }}" \
               "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
               "EXPO_PUBLIC_AMPLITUDE_API_KEY=${{ secrets.AMPLITUDE_API_KEY }}" \
@@ -167,6 +183,8 @@ jobs:
               "APP_ENV=production" \
               "EXPO_PUBLIC_API_URL=${{ inputs.production-api-url }}" \
               "EXPO_PUBLIC_APP_SCHEME=${{ inputs.production-app-scheme }}" \
+              "EXPO_PUBLIC_SESSION_RECOVERY_ENABLED=${{ inputs.session-recovery-enabled }}" \
+              "EXPO_PUBLIC_PASSKEYS_ENABLED=${{ inputs.passkeys-enabled }}" \
               "EXPO_PUBLIC_WEB_URL=${{ inputs.production-web-url }}" \
               "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.GOOGLE_WEB_CLIENT_ID }}" \
               "EXPO_PUBLIC_AMPLITUDE_API_KEY=${{ secrets.AMPLITUDE_API_KEY }}" \
