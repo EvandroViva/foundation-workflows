@@ -74,6 +74,13 @@ on:
         required: false
         type: string
         default: arm64-v8a
+      artifact-retention-days:
+        description: >-
+          Days the QA APK artifact is kept (GitHub account-wide artifact storage is limited,
+          so keep this short). Testers grab the APK from the latest runs.
+        required: false
+        type: number
+        default: 7
 
 concurrency:
   group: mobile-qa-apk-${{ inputs.app-name }}-${{ inputs.environment }}-${{ github.ref_name }}
@@ -298,7 +305,7 @@ jobs:
         with:
           name: apk-${{ inputs.environment }}-${{ github.run_number }}
           path: apps/mobile/android/app/build/outputs/apk/release/*.apk
-          retention-days: 14
+          retention-days: ${{ inputs.artifact-retention-days }}
 
       - name: Write job summary
         uses: actions/github-script@v7

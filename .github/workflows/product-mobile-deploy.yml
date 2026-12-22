@@ -3,6 +3,13 @@ name: Product Mobile Deploy (reusable)
 on:
   workflow_call:
     inputs:
+      artifact-retention-days:
+        description: >-
+          Days the release AAB artifact is kept. It is only handed to the Play Store job of
+          the same run (and a possible re-run of that job), so keep this short.
+        required: false
+        type: number
+        default: 3
       package-scope:
         description: 'pnpm workspace scope of the calling product (e.g. @betting-pool)'
         required: true
@@ -291,7 +298,7 @@ jobs:
         with:
           name: app-release
           path: apps/mobile/android/app/build/outputs/bundle/release/*.aab
-          retention-days: 30
+          retention-days: ${{ inputs.artifact-retention-days }}
 
   # ── Deploy to Google Play ────────────────────────────────
   deploy-play-store:

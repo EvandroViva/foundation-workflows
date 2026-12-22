@@ -256,6 +256,10 @@ jobs:
 
       - name: Build and push
         uses: docker/build-push-action@v6
+        env:
+          # Skip the *.dockerbuild build-record artifacts (one per image per run, unused by
+          # anyone); they only eat the account-wide artifact storage quota.
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
         with:
           context: .
           file: apps/${{ matrix.service }}/Dockerfile
